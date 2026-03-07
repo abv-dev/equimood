@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --color-gold-50: #fdf9ef;
+  --color-gold-100: #faf0d5;
+  --color-gold-200: #f3dda6;
+  --color-gold-300: #e9c56e;
+  --color-gold-400: #d4a43a;
+  --color-gold-500: #c49a2e;
+  --color-gold-600: #a87a1f;
+  --color-gold-700: #8b5e1b;
+  --color-gold-800: #734c1e;
+  --color-gold-900: #5f3f1e;
+}
+
+body {
+  background: #fafaf8;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  color: #1a1a1a;
+}
+
+/* Elegant scrollbar */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #d4a43a40;
+  border-radius: 4px;
+}
+
+/* Gold shimmer animation */
+@keyframes shimmer {
+  0% { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+
+.gold-shimmer {
+  background: linear-gradient(90deg, #c49a2e, #e9c56e, #d4a43a, #e9c56e, #c49a2e);
+  background-size: 200% auto;
+  animation: shimmer 4s ease-in-out infinite;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
