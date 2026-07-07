@@ -22,7 +22,7 @@ Type=simple
 User=lolcoach
 WorkingDirectory=/opt/lol-live-coach
 EnvironmentFile=/etc/lol-live-coach.env
-ExecStart=/usr/bin/python3 /opt/lol-live-coach/coach.py daemon --interval 300
+ExecStart=/usr/bin/python3 /opt/lol-live-coach/scripts/daemon.py --interval 300
 Restart=always
 RestartSec=30
 

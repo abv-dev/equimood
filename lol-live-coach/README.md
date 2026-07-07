@@ -60,12 +60,15 @@ Notes :
 
 ## Mode daemon (serveur Hetzner) : débrief Discord automatique
 
-`python coach.py daemon` tourne en boucle : il interroge Match-V5 toutes les
-5 min (`--interval` pour changer), et à chaque **nouvelle game terminée** il
-lance l'analyse postgame, fait rédiger un résumé coaching par l'**API Groq**
-(gratuite : https://console.groq.com/keys) et l'envoie sur un **webhook
-Discord**. Sans clé Groq, un résumé basique (stats + conseils) est envoyé
-quand même. Si la clé Riot expire, tu reçois UNE alerte Discord (pas de spam).
+`python scripts/daemon.py` (ou `python coach.py daemon`) tourne en boucle :
+il interroge Match-V5 toutes les 5 min (`--interval` pour changer), et à
+chaque **nouvelle game terminée** il lance l'analyse postgame puis fait
+rédiger par l'**API Groq** (gratuite : https://console.groq.com/keys) un
+debrief coaching riche — kill participation, part des dégâts, CS@10, timing
+et zones des morts, comparaison avec l'ADC adverse — envoyé sur un **webhook
+Discord**. Sans clé Groq, un résumé basique (mêmes stats + conseils) est
+envoyé quand même. Si la clé Riot expire, tu reçois UNE alerte Discord
+(pas de spam).
 
 Variables d'environnement : `RIOT_API_KEY`, `DISCORD_WEBHOOK_URL`,
 `GROQ_API_KEY` (optionnelle), `GROQ_MODEL` (optionnelle) — voir
@@ -78,7 +81,7 @@ salon → Intégrations → Webhooks.
 # Sur le serveur :
 sudo useradd -r -s /usr/sbin/nologin lolcoach
 sudo mkdir -p /opt/lol-live-coach
-sudo cp *.py requirements.txt /opt/lol-live-coach/
+sudo cp -r *.py scripts requirements.txt /opt/lol-live-coach/
 sudo pip3 install -r /opt/lol-live-coach/requirements.txt
 sudo chown -R lolcoach: /opt/lol-live-coach
 
@@ -103,7 +106,7 @@ coach.py       CLI (live / postgame / progress / daemon)
 riot_api.py    client API Riot : rate limiting dev key, erreurs claires
 ddragon.py     Data Dragon : championId -> nom (cache local 24 h)
 advice.py      base coaching : rôles, matchups, menaces ADC, builds, timers
-analysis.py    analyse postgame (CS/min, morts + zones, vision, conseils)
-daemon.py      mode serveur : poll -> analyse -> Groq -> Discord
+analysis.py    analyse postgame (CS/min, KP, morts + zones, vision, vs ADC adverse)
+scripts/daemon.py  mode serveur : poll -> analyse -> Groq -> Discord
 history/       une analyse JSON par game (alimente `progress`)
 ```

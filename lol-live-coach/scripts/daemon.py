@@ -14,25 +14,38 @@ Variables d'environnement :
 
 import json
 import os
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
 import requests
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))  # permet `python scripts/daemon.py` en direct
+
 from riot_api import ApiKeyError, NotFoundError, RiotAPIError
 
-STATE_FILE = Path(__file__).parent / ".cache" / "daemon_state.json"
+STATE_FILE = ROOT / ".cache" / "daemon_state.json"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
 
 GROQ_SYSTEM_PROMPT = (
     "Tu es un coach League of Legends pour un joueur ADC Bronze/Fer (qui joue "
     "aussi Swain mid). On te donne l'analyse JSON de sa dernière game. Rédige en "
-    "français un débrief Discord court et motivant : 1 ligne de bilan, les 2-3 "
-    "chiffres marquants, puis ses 3 priorités concrètes pour la prochaine game "
-    "(reprends celles du JSON en les reformulant). Maximum 1500 caractères, "
-    "tutoiement, un peu de mise en forme Discord (gras **...**), pas de blabla."
+    "français un débrief Discord riche et motivant, structuré ainsi :\n"
+    "1. Une ligne de bilan (résultat, champion, matchup).\n"
+    "2. Les chiffres clés commentés : kill participation, part des dégâts de "
+    "l'équipe (damage_share), CS/min et CS à 10 min (cs_at_10), timing/zones "
+    "des morts (deaths_detail — signale un pattern : morts early répétées, "
+    "morts isolées, etc.).\n"
+    "3. La comparaison avec l'ADC adverse (enemy_adc_comparison : diff de "
+    "CS/min, de dégâts/min et de golds) — dis franchement s'il a fait mieux "
+    "et sur quoi.\n"
+    "4. Ses 3 priorités concrètes pour la prochaine game (reprends `tips` en "
+    "les reformulant).\n"
+    "Maximum 1800 caractères, tutoiement, mise en forme Discord (gras **...**, "
+    "listes), pas de blabla ni d'intro."
 )
 
 
@@ -61,14 +74,28 @@ def fallback_summary(a):
     """Résumé sans LLM si Groq est indisponible."""
     outcome = "Victoire ✅" if a["win"] else "Défaite ❌"
     vs = f" vs {a['opponent_champion']}" if a.get("opponent_champion") else ""
+    kp = (f" · KP {a['kill_participation']} %"
+          if a.get("kill_participation") is not None else "")
+    cs10 = f" · CS@10 : {a['cs_at_10']}" if a.get("cs_at_10") is not None else ""
     lines = [
         f"**{outcome} — {a['champion']} ({a['position']}){vs}** · "
-        f"{a['duration_min']} min · KDA {a['kills']}/{a['deaths']}/{a['assists']}",
-        f"CS/min : **{a['cs_per_min']}** (objectif 6+) · Dégâts/min : {a['damage_per_min']} "
-        f"({a['damage_share']} % de l'équipe) · Vision : {a['vision_score']}",
-        "",
-        "**Priorités pour la prochaine game :**",
+        f"{a['duration_min']} min · KDA {a['kills']}/{a['deaths']}/{a['assists']}{kp}",
+        f"CS/min : **{a['cs_per_min']}** (objectif 6+){cs10} · "
+        f"Dégâts/min : {a['damage_per_min']} ({a['damage_share']} % de l'équipe) · "
+        f"Vision : {a['vision_score']}",
     ]
+    if a["deaths_detail"]:
+        deaths = ", ".join(f"{d['minute']:.0f} min ({d['zone']})"
+                           for d in a["deaths_detail"][:6])
+        lines.append(f"Morts : {deaths}")
+    comp = a.get("enemy_adc_comparison")
+    if comp:
+        lines.append(
+            f"Vs ADC adverse ({comp['champion']}, KDA {comp['kda']}) : "
+            f"CS/min {comp['cs_per_min_diff']:+}, dégâts/min "
+            f"{comp['damage_per_min_diff']:+}, golds {comp['gold_diff']:+}"
+        )
+    lines += ["", "**Priorités pour la prochaine game :**"]
     lines += [f"{i}. {t}" for i, t in enumerate(a["tips"], 1)]
     return "\n".join(lines)
 
@@ -177,3 +204,23 @@ def run_daemon(args):
         except (RiotAPIError, requests.RequestException) as exc:
             log(f"Erreur temporaire : {exc}")
         time.sleep(interval)
+
+
+if __name__ == "__main__":
+    import argparse
+
+    from coach import DEFAULT_RIOT_ID
+
+    parser = argparse.ArgumentParser(
+        description="Daemon lol-live-coach : nouvelle game -> analyse -> Groq -> Discord.")
+    parser.add_argument("--riot-id", default=DEFAULT_RIOT_ID)
+    parser.add_argument("--interval", type=int, default=300,
+                        help="Intervalle de poll en secondes (défaut : 300)")
+    cli_args = parser.parse_args()
+    try:
+        sys.exit(run_daemon(cli_args))
+    except (ApiKeyError, RiotAPIError) as exc:
+        log(f"ERREUR : {exc}")
+        sys.exit(2)
+    except KeyboardInterrupt:
+        log("Arrêt demandé.")

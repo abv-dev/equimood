@@ -38,6 +38,7 @@ def analyze_match(match, timeline, puuid):
     cs = me["totalMinionsKilled"] + me["neutralMinionsKilled"]
     team = [p for p in info["participants"] if p["teamId"] == me["teamId"]]
     team_damage = sum(p["totalDamageDealtToChampions"] for p in team) or 1
+    team_kills = sum(p["kills"] for p in team)
 
     # Vis-à-vis de lane (même teamPosition dans l'équipe adverse)
     opponent = next(
@@ -59,6 +60,8 @@ def analyze_match(match, timeline, puuid):
         "kills": me["kills"],
         "deaths": me["deaths"],
         "assists": me["assists"],
+        "kill_participation": round((me["kills"] + me["assists"]) / team_kills * 100)
+                              if team_kills else None,
         "cs": cs,
         "cs_per_min": round(cs / duration_min, 2),
         "gold": me["goldEarned"],
@@ -74,6 +77,26 @@ def analyze_match(match, timeline, puuid):
         "cs_at_10": None,
         "gold_diff_at_10": None,
     }
+
+    # Comparaison avec l'ADC adverse (référence clé pour un main ADC)
+    enemy_adc = next(
+        (p for p in info["participants"]
+         if p["teamId"] != me["teamId"] and p.get("teamPosition") == "BOTTOM"),
+        None,
+    )
+    if enemy_adc:
+        e_cs = enemy_adc["totalMinionsKilled"] + enemy_adc["neutralMinionsKilled"]
+        analysis["enemy_adc_comparison"] = {
+            "champion": enemy_adc["championName"],
+            "kda": f"{enemy_adc['kills']}/{enemy_adc['deaths']}/{enemy_adc['assists']}",
+            "cs_per_min_diff": round(analysis["cs_per_min"] - e_cs / duration_min, 2),
+            "damage_per_min_diff": round(
+                analysis["damage_per_min"]
+                - enemy_adc["totalDamageDealtToChampions"] / duration_min),
+            "gold_diff": me["goldEarned"] - enemy_adc["goldEarned"],
+        }
+    else:
+        analysis["enemy_adc_comparison"] = None
 
     # --- Timeline : morts + stats à 10 min ---
     tl_info = timeline.get("info", {})
@@ -151,8 +174,15 @@ def generate_tips(a):
             "trinket dès qu'il est disponible."
         )))
 
-    if a["position"] == "BOTTOM" and a["damage_share"] < 20:
+    if a.get("kill_participation") is not None and a["kill_participation"] < 40:
         candidates.append((5, (
+            f"Kill participation : {a['kill_participation']} % (vise 50 %+ en ADC). "
+            "Tu es trop absent des fights : quand ton équipe bouge sur un objectif "
+            "ou un pick, arrête de farm et rejoins-les AVANT que ça commence."
+        )))
+
+    if a["position"] == "BOTTOM" and a["damage_share"] < 20:
+        candidates.append((6, (
             f"Part des dégâts de l'équipe : {a['damage_share']} % — faible pour un ADC "
             "(vise 25 %+). Souvent un signe que tu meurs trop tôt en fight : "
             "attaque toujours la cible la PLUS PROCHE sans avancer."
@@ -161,7 +191,7 @@ def generate_tips(a):
     if (a["gold_diff_vs_opponent"] is not None
             and a["gold_diff_vs_opponent"] < -1500):
         opp = a["opponent_champion"] or "ton vis-à-vis"
-        candidates.append((6, (
+        candidates.append((7, (
             f"{abs(a['gold_diff_vs_opponent'])} golds de retard sur {opp}. "
             "Quand tu perds la lane : farme sous tour, ne re-trade pas en étant derrière, "
             "et attends les fights d'équipe pour revenir."

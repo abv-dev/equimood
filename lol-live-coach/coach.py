@@ -211,8 +211,10 @@ def show_postgame(a):
     outcome = "[bold green]VICTOIRE[/bold green]" if a["win"] else "[bold red]DÉFAITE[/bold red]"
     vs = f" vs {a['opponent_champion']}" if a["opponent_champion"] else ""
     console.rule(f"POSTGAME — {a['champion']} ({a['position']}){vs}")
+    kp = (f" · KP [bold]{a['kill_participation']} %[/bold]"
+          if a.get("kill_participation") is not None else "")
     console.print(f"{outcome} · {a['duration_min']} min · "
-                  f"KDA [bold]{a['kills']}/{a['deaths']}/{a['assists']}[/bold]\n")
+                  f"KDA [bold]{a['kills']}/{a['deaths']}/{a['assists']}[/bold]{kp}\n")
 
     stats = Table(show_header=True)
     stats.add_column("Stat")
@@ -234,6 +236,12 @@ def show_postgame(a):
     vs_style = "green" if a["vision_per_min"] >= 0.6 else "red"
     stats.add_row("Score de vision", f"[{vs_style}]{a['vision_score']}[/{vs_style}]",
                   f"{a['vision_per_min']}/min · {a['control_wards']} contrôle ward(s)")
+    comp = a.get("enemy_adc_comparison")
+    if comp:
+        stats.add_row(f"Vs ADC adverse ({comp['champion']})",
+                      f"CS/min {comp['cs_per_min_diff']:+}",
+                      f"dégâts/min {comp['damage_per_min_diff']:+} · "
+                      f"golds {comp['gold_diff']:+} · son KDA {comp['kda']}")
     console.print(stats)
 
     if a["deaths_detail"]:
@@ -361,6 +369,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "daemon":
+            sys.path.insert(0, str(Path(__file__).parent / "scripts"))
             from daemon import run_daemon
             return run_daemon(args)
         return args.func(args)
